@@ -17,7 +17,7 @@ export const PARK_PROGRAM: Program = {
     {
       id: 'upper-a',
       name: 'Upper A',
-      slots: [S('negative-pullup', 4, 3, 6, 120), S('bar-row', 4, 8, 12, 90), S('pushup', 4, 8, 15, 90), S('pike-pushup', 3, 6, 10, 90), S('hanging-knee-raise', 3, 8, 12, 60), S('dead-hang', 3, 20, 40, 60)],
+      slots: [S('negative-pullup', 4, 3, 6, 120), S('incline-bar-row', 4, 8, 12, 90), S('pushup', 4, 8, 15, 90), S('pike-pushup', 3, 6, 10, 90), S('hanging-knee-raise', 3, 8, 12, 60), S('dead-hang', 3, 20, 40, 60)],
     },
     {
       id: 'lower-a',
@@ -113,6 +113,22 @@ export function switchPlace(d: AppData, place: Place, by: ProgramChange['by'], n
   const program = programFor(place, d.program, d.profile);
   const change: ProgramChange = { at: now, by, why: `Moved to ${PLACE_LABEL[place].toLowerCase()}`, lines: diffPrograms(d.program, program), before: d.program };
   return { ...d, profile: { ...d.profile, place }, program, programLog: [...d.programLog, change].slice(-20), mod: now };
+}
+
+/**
+ * The first park plan (persist version 3) had an Australian row under a hip-height bar, which this park doesn't have.
+ * Rows now go under a dip bar: the old Australian row becomes the dip-bar row, the old feet-up row the feet-up one.
+ */
+export function fixParkRows(p: Program): Program {
+  const MAP: Record<string, string> = { 'bar-row': 'incline-bar-row', 'feet-up-bar-row': 'bar-row' };
+  const days = p.days.map((d) => {
+    const seen = new Set<string>();
+    const slots = d.slots
+      .map((s) => (MAP[s.exerciseId] ? { ...s, exerciseId: MAP[s.exerciseId] } : s))
+      .filter((s) => !seen.has(s.exerciseId) && !!seen.add(s.exerciseId));
+    return { ...d, slots };
+  });
+  return { ...p, days };
 }
 
 /** Monday = 0 … Sunday = 6. */

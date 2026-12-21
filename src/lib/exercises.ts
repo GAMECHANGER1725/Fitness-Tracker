@@ -1,5 +1,6 @@
 // Built-in exercise library for two places:
-//  - the calisthenics park: pull-up bar, parallel (dip) bars, benches and your bodyweight;
+//  - the calisthenics park: high pull-up bars, monkey bars, parallel dip bars, plyo boxes, sit-up benches and a
+//    step-up station (no hip-height bar, so rows are done under a dip bar);
 //  - home: bodyweight, a backpack loaded with books or water bottles, a chair, and the forearm trainer.
 // Exercises sit on progression ladders (step 1 = easiest); progress.ts moves up a ladder (skipping steps
 // that need gear you don't have where you train), or adds backpack weight at home.
@@ -38,7 +39,6 @@ const DEMO_OF: Record<string, string> = {
   chinup: 'chinup',
   'incline-bar-row': 'bar-row',
   'bar-row': 'bar-row',
-  'feet-up-bar-row': 'bar-row',
   'negative-dip': 'bar-dip',
   'bar-dip': 'bar-dip',
   'hanging-knee-raise': 'hanging-knee-raise',
@@ -67,7 +67,7 @@ export const EXERCISES: Exercise[] = [
   E('diamond-pushup', 'Diamond push-up', 'push', 'Triceps, inner chest', 'tri', 2, ['Thumbs and index fingers make a diamond', 'Elbows brush your ribs', 'Drop to knees if form breaks'], { loadable: true }),
   E('chair-dip', 'Chair dip', 'push', 'Triceps, chest', 'tri', 1, ['Hands on a sturdy chair behind you', 'Shoulders down, away from ears', 'Lower to 90° at the elbow, no deeper'], { where: 'home' }),
   // Dips at the park: bench first, then the parallel bars
-  E('bench-dip', 'Bench dip', 'push', 'Triceps, chest', 'dip', 1, ['Hands on the bench edge behind you', 'Shoulders down, away from ears', 'Lower to 90° at the elbow, no deeper'], { where: 'park' }),
+  E('bench-dip', 'Bench dip', 'push', 'Triceps, chest', 'dip', 1, ['Hands on the edge of a plyo box or bench behind you', 'Shoulders down, away from ears', 'Lower to 90° at the elbow, no deeper'], { where: 'park' }),
   E('negative-dip', 'Negative dip', 'push', 'Chest, triceps, shoulders', 'dip', 2, ['Jump to straight arms on the bars', 'Lower for 3–5 seconds to elbows at 90°', 'Step down and jump up again'], { equip: ['dip'] }),
   E('bar-dip', 'Parallel bar dip', 'push', 'Chest, triceps, shoulders', 'dip', 3, ['Straight arms, shoulders down', 'Lean slightly forward, lower to 90° at the elbow', 'Press back up to locked arms'], { equip: ['dip'] }),
   // Push: vertical
@@ -84,9 +84,8 @@ export const EXERCISES: Exercise[] = [
   E('pullup', 'Pull-up', 'pull', 'Lats, upper back, biceps', 'vpull', 3, ['Palms away, hands a bit wider than shoulders', 'Start from straight arms, no swinging', 'Chin over the bar, 2 seconds down'], { equip: ['bar'] }),
   E('negative-chinup', 'Negative chin-up', 'pull', 'Biceps, lats', 'chin', 1, ['Palms facing you, shoulder width', 'Start with your chin over the bar', 'Lower for 3–5 seconds to straight arms'], { equip: ['bar'] }),
   E('chinup', 'Chin-up', 'pull', 'Biceps, lats', 'chin', 2, ['Palms facing you, shoulder width', 'Pull your chest toward the bar', 'All the way down to straight arms each rep'], { equip: ['bar'] }),
-  E('incline-bar-row', 'High-bar row', 'pull', 'Upper back, lats, biceps', 'barrow', 1, ['Grip a chest-high bar, walk your feet in', 'Body straight, heels down', 'Pull your chest to the bar'], { equip: ['bar'] }),
-  E('bar-row', 'Australian row', 'pull', 'Upper back, lats, biceps', 'barrow', 2, ['Low bar at about hip height, hang underneath', 'Body straight from heels to head', 'Chest to the bar, squeeze 1 second'], { equip: ['bar'] }),
-  E('feet-up-bar-row', 'Feet-up Australian row', 'pull', 'Upper back, lats, biceps', 'barrow', 3, ['Heels on a bench, body level', 'Glutes tight, no sagging', 'Chest to the bar, 2 seconds down'], { equip: ['bar'] }),
+  E('incline-bar-row', 'Dip-bar row', 'pull', 'Upper back, lats, biceps', 'barrow', 1, ['Lie under one dip bar, grip it, heels on the ground', 'Body straight; walk your feet further forward to make it harder', 'Pull your chest to the bar, squeeze 1 second'], { equip: ['dip'] }),
+  E('bar-row', 'Feet-up dip-bar row', 'pull', 'Upper back, lats, biceps', 'barrow', 2, ['Hands on a dip bar, heels up on a plyo box', 'Body level and straight, glutes tight', 'Chest to the bar, 2 seconds down'], { equip: ['dip'] }),
   E('pack-reverse-fly', 'Backpack reverse fly', 'pull', 'Rear shoulders, upper back', 'fly', 1, ['Hold the bag by its top handle, hinge forward', 'Arms slightly bent, raise to the sides', 'Slow on the way down'], { equip: ['pack'], loadable: true }),
   E('ytw', 'Prone Y-T-W raise', 'pull', 'Upper back, rear shoulders', 'ytw', 1, ['Lie face down, thumbs up', 'Lift arms in a Y, then T, then W', 'Pause at the top of each']),
   E('pack-curl', 'Backpack curl', 'pull', 'Biceps, forearms', 'curl', 1, ['Hold the bag by both straps', 'Elbows pinned to your sides', 'No swinging'], { equip: ['pack'], loadable: true }),
@@ -95,10 +94,10 @@ export const EXERCISES: Exercise[] = [
   E('squat', 'Bodyweight squat', 'legs', 'Quads, glutes', 'squat', 1, ['Feet shoulder width, toes slightly out', 'Sit between your heels, chest up', 'Knees follow your toes']),
   E('pack-squat', 'Backpack squat', 'legs', 'Quads, glutes', 'squat', 2, ['Bag on your front or back, straps tight', 'Full depth you can control', 'Drive up through the whole foot'], { equip: ['pack'], loadable: true }),
   E('split-squat', 'Split squat', 'legs', 'Quads, glutes', 'single-leg', 1, ['Long stance, back heel up', 'Drop the back knee straight down', 'Front knee over the middle of the foot'], { perSide: true, loadable: true }),
-  E('bulgarian', 'Bulgarian split squat', 'legs', 'Quads, glutes', 'single-leg', 2, ['Back foot on a chair or bed', 'Torso slightly forward', 'Control the bottom, don’t bounce'], { perSide: true, loadable: true }),
+  E('bulgarian', 'Bulgarian split squat', 'legs', 'Quads, glutes', 'single-leg', 2, ['Back foot on a plyo box (a chair or bed at home)', 'Torso slightly forward', 'Control the bottom, don’t bounce'], { perSide: true, loadable: true }),
   E('bench-pistol', 'Pistol to bench', 'legs', 'Quads, glutes, balance', 'single-leg', 3, ['Stand on one leg in front of a bench', 'Sit back slowly onto it, other leg out in front', 'Stand back up on the same leg'], { perSide: true }),
   E('shrimp-squat', 'Shrimp squat', 'legs', 'Quads, balance', 'single-leg', 4, ['Hold your back foot behind you', 'Lower until the back knee taps a cushion', 'Hold a wall for balance at first'], { perSide: true }),
-  E('step-up', 'Step-up', 'legs', 'Quads, glutes', 'stepup', 1, ['Sturdy chair or the bottom stair', 'Push through the top foot only', 'Step down slowly'], { perSide: true, loadable: true }),
+  E('step-up', 'Step-up', 'legs', 'Quads, glutes', 'stepup', 1, ['A plyo box or the step-up station (a stair at home)', 'Push through the top foot only', 'Step down slowly'], { perSide: true, loadable: true }),
   E('reverse-lunge', 'Reverse lunge', 'legs', 'Quads, glutes', 'lunge', 1, ['Step back, both knees to 90°', 'Stay tall', 'Push back up with the front leg'], { perSide: true, loadable: true }),
   E('wall-sit', 'Wall sit', 'legs', 'Quads', 'wallsit', 1, ['Back flat on the wall', 'Thighs parallel to the floor', 'Breathe steadily'], { unit: 'secs', loadable: true }),
   E('calf-raise', 'Single-leg calf raise', 'legs', 'Calves', 'calf', 1, ['Stand on a step edge, hold the rail', 'All the way up, pause', 'Heel below the step at the bottom'], { perSide: true, loadable: true }),
@@ -119,6 +118,7 @@ export const EXERCISES: Exercise[] = [
   E('hanging-leg-raise', 'Hanging leg raise', 'core', 'Lower abs, hip flexors, grip', 'hangcore', 2, ['Dead hang, shoulders pulled down', 'Straight legs up to level', 'Lower for 2 seconds, no swinging'], { equip: ['bar'] }),
   // Grip
   E('dead-hang', 'Dead hang', 'grip', 'Grip, shoulders, forearms', 'hang', 1, ['Overhand grip, arms straight', 'Shoulders gently pulled down', 'Feet off the ground, breathe'], { equip: ['bar'], unit: 'secs' }),
+  E('monkey-bars', 'Monkey bars (rungs)', 'grip', 'Grip, lats, shoulders', 'hang', 2, ['Hang from the first rung, arms straight', 'Swing gently and reach one hand to the next rung', 'Count the rungs; drop down feet first, knees soft'], { equip: ['bar'] }),
   E('grip-squeeze', 'Forearm trainer squeezes', 'grip', 'Grip, forearms', 'grip', 1, ['Full squeeze, pause 1 second', 'Open slowly', 'Both hands'], { equip: ['grip'], perSide: true }),
   E('grip-hold', 'Forearm trainer hold', 'grip', 'Grip endurance', 'grip-hold', 1, ['Squeeze shut and hold', 'Breathe, don’t clench your jaw', 'Both hands'], { equip: ['grip'], unit: 'secs', perSide: true }),
   E('pack-farmer', 'Backpack farmer hold', 'grip', 'Grip, traps, core', 'farmer', 1, ['Hold the bag by the top handle', 'Stand tall, shoulders back', 'Swap hands halfway'], { equip: ['pack'], unit: 'secs', loadable: true }),

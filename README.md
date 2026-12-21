@@ -19,7 +19,7 @@ Profile (top-right button) has your stats, where you train (Park or Home; the pl
 
 ## Built for the calisthenics park (and home)
 
-**At the park** (the default): pull-up bars, a low bar, parallel dip bars and benches. Pull-ups and chin-ups are earned step by step: scap pull-ups and negatives (jump up, lower for 3–5 seconds) until you can do clean reps. Dips start on the bench, then negatives on the bars, then full dips to 90° at the elbow. Rows are Australian rows under a low bar. There's no backpack at the park, so progress comes from harder variations and more reps.
+**At the park** (the default), built for the local park's gear: high pull-up bars, monkey bars, parallel dip bars, plyo boxes, sloped sit-up benches and a step-up station. Pull-ups and chin-ups are earned step by step: scap pull-ups and negatives (jump up, lower for 3–5 seconds) until you can do clean reps. Dips start on the bench, then negatives on the bars, then full dips to 90° at the elbow. There's no hip-height bar, so rows are done lying under a dip bar (heels down, then feet up on a plyo box). Monkey bars come after the dead hang for grip. There's no backpack at the park, so progress comes from harder variations and more reps.
 
 **At home** (Profile → Where you train → Home): bodyweight, a chair and a loaded backpack (books or water bottles: 1 L = 1 kg) for rows, squats, Romanian deadlifts, hip thrusts, curls and push-ups.
 
@@ -35,9 +35,9 @@ Two sessions in a row under the range step back. Every fifth week of steady trai
 
 ## Form demos
 
-24 of the main exercises have a short 3D demo (and their variations share it), including pull-up, chin-up, dead hang, hanging knee raise, Australian row and parallel bar dip: a mannequin doing the move at the right speed (2 seconds down, 1 up), split into phases (Start, Lower, Bottom, Press…) with one cue each. Tap a phase to stop on it. They're in **Train → Exercises** and behind **Watch the form** in the workout player.
+24 of the main exercises have a short 3D demo (and their variations share it), including pull-up, chin-up, dead hang, hanging knee raise, dip-bar row and parallel bar dip: a mannequin doing the move at the right speed (2 seconds down, 1 up), split into phases (Start, Lower, Bottom, Press…) with one cue each. Tap a phase to stop on it. They're in **Train → Exercises** and behind **Watch the form** in the workout player.
 
-The mannequin and the gear (pull-up bar, low bar, dip bars, step, mat, chair, bed, stair, backpack) are drawn in code with three.js, nothing downloaded, and only load when you open a demo, so the rest of the app stays as fast as before. On a phone that can't run 3D smoothly, or that's set to reduce motion, the demo shows the same poses as flat pictures you step through. **Profile → Look → Form demos** switches between Auto, 3D and 2D.
+The mannequin and the gear (pull-up bar, dip bars, step, mat, chair, bed, stair, backpack) are drawn in code with three.js, nothing downloaded, and only load when you open a demo, so the rest of the app stays as fast as before. On a phone that can't run 3D smoothly, or that's set to reduce motion, the demo shows the same poses as flat pictures you step through. **Profile → Look → Form demos** switches between Auto, 3D and 2D.
 
 ## The AI coach
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_DATA, exportJson, importJson, normalize } from '../src/lib/backup';
-import { DEFAULT_PROGRAM, HOME_PROGRAM, PARK_PROGRAM, minutes, programFor, switchPlace, plannedDay, slotsFor, weekdayOf } from '../src/lib/program';
+import { DEFAULT_PROGRAM, HOME_PROGRAM, PARK_PROGRAM, fixParkRows, minutes, programFor, switchPlace, plannedDay, slotsFor, weekdayOf } from '../src/lib/program';
 import { EX, EXERCISES, canLoad, easier, harder, usable } from '../src/lib/exercises';
 import { applySession, deloadDue, diffPrograms, guardProgram, newRecords, progressSlot, records, weeklySets } from '../src/lib/progress';
 import { readiness } from '../src/lib/readiness';
@@ -187,6 +187,24 @@ describe('calisthenics park', () => {
     const g = guardProgram(PARK_PROGRAM, { days: [{ id: 'upper-a', slots: [{ exerciseId: 'pullup', sets: 3, low: 3, high: 6, loadKg: 10 }, { exerciseId: 'pack-row', sets: 3, low: 8, high: 12 }, { exerciseId: 'bar-dip', sets: 3, low: 6, high: 10 }, { exerciseId: 'pushup', sets: 3, low: 8, high: 15 }] }] }, park);
     expect(g.days[0].slots.map((s) => s.exerciseId)).toEqual(['pullup', 'bar-dip', 'pushup']);
     expect(g.days[0].slots[0].loadKg).toBe(0);
+  });
+  it('fits this park: rows under a dip bar, monkey bars after the dead hang', () => {
+    expect(EX['feet-up-bar-row']).toBeUndefined();
+    expect(EX['incline-bar-row'].equip).toEqual(['dip']);
+    expect(harder('incline-bar-row')?.id).toBe('bar-row');
+    expect(harder('dead-hang')?.id).toBe('monkey-bars');
+    const ids = PARK_PROGRAM.days.flatMap((d) => d.slots.map((s) => s.exerciseId));
+    expect(ids).toContain('incline-bar-row');
+    expect(ids).not.toContain('bar-row');
+    // A plan saved by the first park version: the old Australian row becomes the dip-bar row, once per day.
+    const old = { ...PARK_PROGRAM, days: PARK_PROGRAM.days.map((d) => ({ ...d, slots: d.slots.map((s) => (s.exerciseId === 'incline-bar-row' && d.id === 'upper-a' ? { ...s, exerciseId: 'bar-row' } : s)) })) };
+    old.days[2] = { ...old.days[2], slots: [...old.days[2].slots, { exerciseId: 'bar-row', sets: 3, low: 8, high: 12, restS: 90, loadKg: 0 }, { exerciseId: 'feet-up-bar-row', sets: 3, low: 6, high: 10, restS: 90, loadKg: 0 }] };
+    const fixed = fixParkRows(old);
+    expect(fixed.days[0].slots.map((s) => s.exerciseId)).toEqual(PARK_PROGRAM.days[0].slots.map((s) => s.exerciseId));
+    const ub = fixed.days[2].slots.map((s) => s.exerciseId);
+    expect(ub.filter((x) => x === 'incline-bar-row')).toHaveLength(1);
+    expect(ub).toContain('bar-row');
+    for (const d of fixed.days) for (const s of d.slots) expect(EX[s.exerciseId], s.exerciseId).toBeTruthy();
   });
   it('moves a home plan to the park keeping progress, and can be undone', () => {
     const home = { ...HOME_PROGRAM, week: [null, 'upper-a', 'lower-a', null, 'upper-b', 'lower-b', null], deloadUntil: '2026-12-24' };

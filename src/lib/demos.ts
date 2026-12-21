@@ -307,16 +307,26 @@ function kneeRaise(u: number): Pose {
   return hang([0, HANG, 0], lerp(0, -6, u), PULL_HAND, [1, -0.7, 0.1], { hipFlex: lerp(6, 105, u), knee: lerp(12, 100, u), ankle: lerp(-25, -15, u) });
 }
 
-// Australian row: under a waist-high bar, heels on the ground, body straight; chest to the bar.
-// The body turns about the heels as one line, like an upside-down push-up.
+// Dip-bar row: lie under one of the dip bars (the park has no hip-height bar), heels on the ground, body straight;
+// chest to the bar. The body turns about the heels as one line, like an upside-down push-up.
 function rowBody(lift: number): Pose {
   const p = pose({ pitch: -(90 - lift), neck: 8, both: { ankle: 0 } });
   return pin(p, (j) => mid(j.lHeel, j.rHeel), [0, FOOT_R, 0.75]);
 }
-const ROW_TOP = 32;
+const ROW_BAR_Y = 1.2; // the dip bars
+/** The top: the body angle that brings the shoulders 0.2 m under the bar (bisection; they rise with the angle). */
+const ROW_TOP = (() => {
+  let lo = 5, hi = 85;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (shoulders(fk(rowBody(m)))[1] + 0.2 < ROW_BAR_Y) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+})();
 const LOW_BAR: Vec3 = (() => {
   const sh = shoulders(fk(rowBody(ROW_TOP)));
-  return [0.28, sh[1] + 0.2, sh[2] + 0.04];
+  return [0.28, ROW_BAR_Y, sh[2] + 0.04];
 })();
 const LOW_BAR_Y = LOW_BAR[1];
 /** The body angle at which the shoulders are `reach` from the bar (bisection; the distance shrinks as you rise). */
@@ -392,8 +402,8 @@ const list: Demo[] = [
     { name: 'Squeeze', cue: 'Pause and squeeze your abs.', to: 1, secs: 0.5 },
     { name: 'Lower', cue: 'Lower slowly. No swinging into the next rep.', to: 0, secs: 2 },
   ]),
-  demo('bar-row', 'Australian row', { yaw: 70, pitch: 12, dist: 4.3, target: [0, 0.6, 0.05] }, ['arm', 'torso'], bar(LOW_BAR_Y, [0, 0, LOW_BAR[2]], 0.7), barRow, [
-    { name: 'Hang', cue: 'Under a waist-high bar, heels down, body straight, arms straight.', to: 0, secs: 0.6 },
+  demo('bar-row', 'Dip-bar row', { yaw: 70, pitch: 12, dist: 4.6, target: [0, 0.75, 0.05] }, ['arm', 'torso'], bar(LOW_BAR_Y, [0, 0, LOW_BAR[2]], 0.7), barRow, [
+    { name: 'Hang', cue: 'Under one dip bar, heels down, body straight, arms straight.', to: 0, secs: 0.6 },
     { name: 'Pull', cue: 'Pull your chest to the bar. Hips stay up in line.', to: 1, secs: 1 },
     { name: 'Squeeze', cue: 'Squeeze your shoulder blades for 1 second.', to: 1, secs: 1 },
     { name: 'Lower', cue: '2 seconds down to straight arms.', to: 0, secs: 2 },
