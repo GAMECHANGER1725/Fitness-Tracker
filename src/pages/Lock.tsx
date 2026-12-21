@@ -51,7 +51,7 @@ export default function Lock() {
           <br />
           Tracker
         </h1>
-        <p className="mut">Home workouts, wake-ups and sleep, with your coach.</p>
+        <p className="mut">Calisthenics, wake-ups and sleep, with your coach.</p>
       </section>
 
       <div style={{ flex: 1 }} />

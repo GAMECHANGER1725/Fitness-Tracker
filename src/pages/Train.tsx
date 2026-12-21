@@ -1,12 +1,14 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useStore } from '../lib/store';
-import { EX, EXERCISES, PATTERN_LABEL, targetText, usable } from '../lib/exercises';
+import { EX, EXERCISES, PATTERN_LABEL, PLACE_LABEL, canLoad, targetText, usable } from '../lib/exercises';
 import { WEEKDAYS, minutes } from '../lib/program';
 import { records, weeklySets } from '../lib/progress';
 import { fmtDate } from '../lib/dates';
 import { Head, Icon, ProfileLink, Sheet, Stepper, go, toast, useGame, useRoute } from '../components/ui';
 import { useReadiness } from '../components/data';
 import type { Pattern, PlanDay, Program, Slot } from '../lib/types';
+
+const FormDemo = lazy(() => import('../components/FormDemo').then((m) => ({ default: m.FormDemo })));
 
 const TABS = [
   ['plan', 'Plan'],
@@ -18,9 +20,10 @@ const TABS = [
 export default function Train() {
   const { params } = useRoute();
   const tab = params.get('tab') ?? 'plan';
+  const place = useStore((s) => s.profile.place);
   return (
     <main>
-      <Head over="Home workouts" title="Train" right={<ProfileLink />} />
+      <Head over={PLACE_LABEL[place]} title="Train" right={<ProfileLink />} />
       <div className="page">
         <div className="seg" role="group" aria-label="Train sections">
           {TABS.map(([id, l]) => (
@@ -137,8 +140,8 @@ function Plan() {
 
 function SlotSheet({ program, dayId, idx, onClose, onSave }: { program: Program; dayId: string; idx: number | null; onClose: () => void; onSave: (p: Program, why: string) => void }) {
   const day = program.days.find((d) => d.id === dayId)!;
-  const hasGrip = useStore((s) => s.profile.hasGrip);
-  const packMax = useStore((s) => s.profile.packMaxKg);
+  const gear = useStore((s) => s.profile);
+  const packMax = gear.packMaxKg;
   const cur = idx == null ? null : day.slots[idx];
   const [s, setS] = useState<Slot>(cur ?? { exerciseId: '', sets: 3, low: 8, high: 12, restS: 60, loadKg: 0 });
   const [picking, setPicking] = useState(!cur);
@@ -151,7 +154,7 @@ function SlotSheet({ program, dayId, idx, onClose, onSave }: { program: Program;
 
   if (picking) {
     const taken = new Set(day.slots.map((x) => x.exerciseId));
-    const groups = (Object.keys(PATTERN_LABEL) as Pattern[]).map((p) => [p, EXERCISES.filter((x) => x.pattern === p && usable(x, hasGrip) && (!taken.has(x.id) || x.id === s.exerciseId))] as const);
+    const groups = (Object.keys(PATTERN_LABEL) as Pattern[]).map((p) => [p, EXERCISES.filter((x) => x.pattern === p && usable(x, gear) && (!taken.has(x.id) || x.id === s.exerciseId))] as const);
     return (
       <Sheet onClose={onClose} label="Pick an exercise">
         <h2 className="h2">Pick an exercise</h2>
@@ -164,7 +167,7 @@ function SlotSheet({ program, dayId, idx, onClose, onSave }: { program: Program;
                 className="chip"
                 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', minHeight: 48, textAlign: 'left' }}
                 onClick={() => {
-                  setS({ ...s, exerciseId: x.id, loadKg: x.loadable ? s.loadKg : 0, ...(x.unit === 'secs' ? { low: 20, high: 40 } : EX[s.exerciseId]?.unit === 'secs' ? { low: 8, high: 12 } : {}) });
+                  setS({ ...s, exerciseId: x.id, loadKg: canLoad(x, gear.place) ? s.loadKg : 0, ...(x.unit === 'secs' ? { low: 20, high: 40 } : EX[s.exerciseId]?.unit === 'secs' ? { low: 8, high: 12 } : {}) });
                   setPicking(false);
                 }}
               >
@@ -201,8 +204,8 @@ function SlotSheet({ program, dayId, idx, onClose, onSave }: { program: Program;
           <Stepper value={s.high} onChange={(v) => setS({ ...s, high: v, low: Math.min(v, s.low) })} label="highest" step={secs ? 5 : 1} min={1} max={secs ? 180 : 50} />
         </label>
       </div>
-      <div className={e?.loadable ? 'grid2' : 'stack'}>
-        {e?.loadable && (
+      <div className={canLoad(e, gear.place) ? 'grid2' : 'stack'}>
+        {canLoad(e, gear.place) && (
           <label className="field">
             <span>Backpack kg (max {packMax})</span>
             <Stepper value={s.loadKg} onChange={(v) => setS({ ...s, loadKg: Math.min(v, packMax) })} label="backpack kilograms" step={0.5} max={packMax} />
@@ -277,7 +280,7 @@ function History() {
 
 function Moves() {
   const sessions = useStore((s) => s.sessions);
-  const hasGrip = useStore((s) => s.profile.hasGrip);
+  const gear = useStore((s) => s.profile);
   const best = records(sessions);
   const [open, setOpen] = useState<string | null>(null);
   return (
@@ -285,7 +288,7 @@ function Moves() {
       {(Object.keys(PATTERN_LABEL) as Pattern[]).map((p) => (
         <section key={p} className="card" style={{ padding: '14px 18px 6px' }}>
           <h2 className="h2" style={{ marginBottom: 4 }}>{PATTERN_LABEL[p]}</h2>
-          {EXERCISES.filter((e) => e.pattern === p && usable(e, hasGrip))
+          {EXERCISES.filter((e) => e.pattern === p && usable(e, gear))
             .sort((a, b) => (a.ladder === b.ladder ? a.step - b.step : a.ladder < b.ladder ? -1 : 1))
             .map((e) => {
               const b = best[e.id];
@@ -294,14 +297,22 @@ function Moves() {
                   <button className="row" style={{ background: 'none', border: 0, padding: 0, color: 'var(--ink)', textAlign: 'left' }} onClick={() => setOpen(open === e.id ? null : e.id)} aria-expanded={open === e.id}>
                     <span className="grow">
                       <span className="bold" style={{ display: 'block' }}>{e.name}</span>
-                      <span className="small mut">{e.muscles}{e.equip.includes('pack') ? ' · backpack' : ''}{e.equip.includes('grip') ? ' · forearm trainer' : ''}</span>
+                      <span className="small mut">{e.muscles}{e.equip.includes('bar') ? ' · bar' : ''}{e.equip.includes('dip') ? ' · dip bars' : ''}{e.equip.includes('pack') ? ' · backpack' : ''}{e.equip.includes('grip') ? ' · forearm trainer' : ''}</span>
                     </span>
                     {b && <span className="pill">{b.reps}{e.unit === 'secs' ? ' s' : ''}{b.loadKg ? ` @ ${b.loadKg} kg` : ''}</span>}
+                    {e.demo && <span className="acc" aria-label="Has a form demo"><Icon name="play" size={14} fill /></span>}
                   </button>
                   {open === e.id && (
-                    <ul className="small mut" style={{ margin: 0, paddingLeft: 18 }}>
-                      {e.cues.map((c) => <li key={c}>{c}</li>)}
-                    </ul>
+                    <>
+                      {e.demo && (
+                        <Suspense fallback={<p className="small mut">Loading…</p>}>
+                          <FormDemo demo={e.demo} />
+                        </Suspense>
+                      )}
+                      <ul className="small mut" style={{ margin: 0, paddingLeft: 18 }}>
+                        {e.cues.map((c) => <li key={c}>{c}</li>)}
+                      </ul>
+                    </>
                   )}
                 </div>
               );

@@ -16,7 +16,7 @@ import type { AppData, Night, Pattern, Session, Slot } from './types';
 import type { FuelData, Macros } from './fuel';
 import { aiConfig, fuelAi, FUEL_STORE, weightOf } from './fuel';
 import { AiError, complete, jsonRule, parseJson, type AiConfig, type Body, type Msg } from './ai';
-import { EX, EXERCISES, PATTERN_LABEL, usable } from './exercises';
+import { EX, EXERCISES, PATTERN_LABEL, PLACE_LABEL, canLoad, usable } from './exercises';
 import { WEEKDAYS, inDeload, plannedDay } from './program';
 import { deloadDue, diffPrograms, guardProgram, records, weeklySets } from './progress';
 import { durationMin, guardBedtime, idealBedtime, sleepStats, wakeStreak } from './sleep';
@@ -64,7 +64,7 @@ export interface Snapshot {
   today: string;
   now: string;
   weekday: string;
-  profile: { age: number; sex: string; heightCm: number; weightKg: number; goal: string; equipment: string };
+  profile: { age: number; sex: string; heightCm: number; weightKg: number; goal: string; trainsAt: string; equipment: string };
   schedule: { wakeTarget: string; bedtime: string; sleepGoalHours: number; workoutTime: string };
   program: { week: string[]; days: { id: string; name: string; slots: (Slot & { name: string; unit: string })[] }[]; deloadUntil: string | null; weeklySetsByPattern: Record<Pattern, number> };
   todayPlan: string;
@@ -135,7 +135,11 @@ export function snapshot(d: AppData, fuel: FuelData | null, now = new Date()): S
       heightCm: d.profile.heightCm,
       weightKg,
       goal: 'Build muscle on a vegetarian bulk (eggs and dairy OK), gaining 0.25–0.5 kg a week',
-      equipment: `Bodyweight, a backpack loaded up to ${d.profile.packMaxKg} kg${d.profile.hasGrip ? ', a forearm trainer' : ''}. No bar, bench or dumbbells.`,
+      trainsAt: PLACE_LABEL[d.profile.place],
+      equipment:
+        d.profile.place === 'park'
+          ? `A calisthenics park: pull-up bars (high and low), parallel dip bars, benches and bodyweight${d.profile.hasGrip ? ', plus a forearm trainer' : ''}. No backpack, weights or bands.`
+          : `Home: bodyweight, a chair, a backpack loaded up to ${d.profile.packMaxKg} kg${d.profile.hasGrip ? ', a forearm trainer' : ''}. No bar, bench or dumbbells.`,
     },
     schedule: { wakeTarget: s.wakeTarget, bedtime: s.bedtime, sleepGoalHours: s.sleepGoalH, workoutTime: s.workoutTime },
     program: {
@@ -187,8 +191,9 @@ export function snapshot(d: AppData, fuel: FuelData | null, now = new Date()): S
 // ----- Prompts and schemas -------------------------------------------------------------
 
 const BASE = [
-  'You are a friendly, practical coach for a 15-year-old in Australia who trains at home and is on a vegetarian bulk (eggs and dairy OK, no meat or fish).',
-  'Equipment: bodyweight, a backpack loaded with books or water bottles, and a forearm trainer. No bar, no bench, no dumbbells, no gym.',
+  'You are a friendly, practical coach for a 15-year-old in Australia who does calisthenics and is on a vegetarian bulk (eggs and dairy OK, no meat or fish).',
+  'Where they train and the equipment they have is in profile.trainsAt and profile.equipment in the snapshot. Only suggest what that equipment allows. No gym.',
+  'On the bar: pull-ups and chin-ups are earned with negatives (slow lowering) and rows first; never suggest kipping, weighted pull-ups or dips past 90° at the elbow.',
   'They wake at their wake target every day (school days and weekends), so sleep comes from going to bed earlier, not sleeping in.',
   'Safety first for a teenager: good form over load, most sets 1–3 reps short of failure, no max-effort testing, enough sleep (8–10 h for their age), and eating enough. Never suggest cutting calories, fasting or supplements other than food (whey only if they already use it). If something hurts, tell them to stop that exercise and see a doctor or physio if it lasts.',
   'Use their real numbers from the snapshot. Be specific and short. Australian English, plain words, no hype, no emoji.',
@@ -197,7 +202,7 @@ const BASE = [
 export const REVIEW_PROMPT = [
   BASE,
   'Task: the weekly check-in. Look at the last two weeks of workouts (reps, loads, RPE, how they felt), the program, progression so far, sleep (bed and wake times, hours, quality, consistency, weekend drift) and food from Fuel Log (calories and protein vs targets, training days vs rest days, how late the last meal is).',
-  'Then return the program for next week. Keep the same day ids and the weekly schedule. Only use exercise ids from the library in the request. Change only what the data supports: swap an exercise that has stalled for 3+ sessions, add or remove a set, adjust a rep range or backpack load. Most weeks need few or no changes. Do not raise total weekly sets by more than about 10%.',
+  'Then return the program for next week. Keep the same day ids and the weekly schedule. Only use exercise ids from the library in the request. Change only what the data supports: swap an exercise that has stalled for 3+ sessions, add or remove a set, adjust a rep range (or the backpack load at home). Most weeks need few or no changes. Do not raise total weekly sets by more than about 10%.',
   'Set "deload" true only when deloadDue is true or they are clearly worn down (several short nights, low feel scores, falling reps).',
   'Sleep: give a status, a bedtime (HH:MM, 24 h) that gives them their sleep goal before the wake target, and 3 concrete habits for this week based on their own pattern (e.g. screens off time, last meal time, keeping weekend bedtime the same).',
   'summary: 2–3 sentences on the week. focus: 3 short, specific things for training and food this week.',
@@ -261,7 +266,7 @@ export const SWAP_SCHEMA = { type: 'object', properties: { exerciseId: { type: '
 export const CHAT_PROMPT = [BASE, 'Task: answer their question about training, sleep or food in at most 5 short sentences, using the snapshot. If the question needs a doctor, say so.'].join('\n');
 
 const library = (d: AppData) =>
-  EXERCISES.filter((e) => usable(e, d.profile.hasGrip)).map((e) => `${e.id} | ${e.name} | ${PATTERN_LABEL[e.pattern]} | ${e.unit}${e.loadable ? ' | backpack ok' : ''}${e.perSide ? ' | per side' : ''} | ladder ${e.ladder} step ${e.step}`);
+  EXERCISES.filter((e) => usable(e, d.profile)).map((e) => `${e.id} | ${e.name} | ${PATTERN_LABEL[e.pattern]} | ${e.unit}${canLoad(e, d.profile.place) ? ' | backpack ok' : ''}${e.perSide ? ' | per side' : ''} | ladder ${e.ladder} step ${e.step}`);
 
 const req = (system: string, schema: object, user: string): Body => ({ messages: [{ role: 'system', content: `${system}\n\n${jsonRule(schema)}` }, { role: 'user', content: user }], json: true });
 
@@ -340,7 +345,7 @@ export function parseSwap(raw: string, d: AppData, from: string): { exerciseId: 
   const id = str(r.exerciseId, 40);
   const e = EX[id];
   const f = EX[from];
-  if (!e || id === from || !usable(e, d.profile.hasGrip) || (f && e.pattern !== f.pattern)) throw new AiError('bad-reply', 'Not a usable swap');
+  if (!e || id === from || !usable(e, d.profile) || (f && e.pattern !== f.pattern)) throw new AiError('bad-reply', 'Not a usable swap');
   return { exerciseId: id, why: str(r.why, 300) };
 }
 

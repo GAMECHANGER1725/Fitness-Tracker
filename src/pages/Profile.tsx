@@ -9,6 +9,7 @@ import { remindersOn, remindersSupported, setReminders } from '../lib/reminders'
 import { TOKEN_URL, connect, disconnect, fuelLogToken, syncNow, useSync } from '../lib/sync';
 import { clock12, idealBedtime } from '../lib/sleep';
 import { todayKey } from '../lib/dates';
+import { PLACE_LABEL } from '../lib/exercises';
 import { Head, Icon, Stepper, Switch, go, toast } from '../components/ui';
 import { useWeight } from '../components/data';
 
@@ -67,16 +68,34 @@ function Me() {
         </label>
       </div>
       {weight !== p.weightKg && <p className="small mut">Using {weight} kg, your latest weigh-in from Fuel Log.</p>}
-      <h2 className="h2" style={{ marginTop: 6 }}>Equipment</h2>
-      <label className="field">
-        <span>Heaviest you can pack the backpack (kg)</span>
-        <Stepper value={p.packMaxKg} onChange={(v) => set({ packMaxKg: v })} label="backpack maximum" step={1} max={40} unit="kg" />
-      </label>
+      <h2 className="h2" style={{ marginTop: 6 }}>Where you train</h2>
+      <div className="seg" role="group" aria-label="Where you train">
+        {(['park', 'home'] as const).map((pl) => (
+          <button
+            key={pl}
+            aria-pressed={p.place === pl}
+            onClick={() => {
+              if (p.place === pl) return;
+              useStore.getState().setPlace(pl);
+              toast(`Plan moved to ${PLACE_LABEL[pl].toLowerCase()}. Undo it in Train → Plan.`);
+            }}
+          >
+            {pl === 'park' ? 'Park' : 'Home'}
+          </button>
+        ))}
+      </div>
+      <p className="small mut">{p.place === 'park' ? 'Pull-up bars, dip bars and benches. The plan keeps your progress on moves you can do in both places.' : 'Bodyweight, a chair and a loaded backpack.'}</p>
+      {p.place === 'home' && (
+        <label className="field">
+          <span>Heaviest you can pack the backpack (kg)</span>
+          <Stepper value={p.packMaxKg} onChange={(v) => set({ packMaxKg: v })} label="backpack maximum" step={1} max={40} unit="kg" />
+        </label>
+      )}
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <span>I have a forearm trainer</span>
         <Switch on={p.hasGrip} onChange={(v) => set({ hasGrip: v })} label="Forearm trainer" />
       </div>
-      <p className="small mut">Water bottles are easy to weigh: 1 L = 1 kg. Books are about 1 kg each.</p>
+      {p.place === 'home' && <p className="small mut">Water bottles are easy to weigh: 1 L = 1 kg. Books are about 1 kg each.</p>}
     </section>
   );
 }
@@ -282,6 +301,7 @@ function Reminders() {
 
 function Look() {
   const theme = useStore((s) => s.settings.theme);
+  const view3d = useStore((s) => s.settings.view3d);
   const set = useStore((s) => s.setSettings);
   return (
     <section className="card stack" style={{ gap: 10 }}>
@@ -293,6 +313,15 @@ function Look() {
           </button>
         ))}
       </div>
+      <span className="label">Form demos</span>
+      <div className="seg" role="group" aria-label="Form demos">
+        {(['auto', 'on', 'off'] as const).map((k) => (
+          <button key={k} aria-pressed={view3d === k} onClick={() => (k !== 'off' && localStorage.removeItem('fitness-3d-slow'), set({ view3d: k }))}>
+            {k === 'auto' ? 'Auto' : k === 'on' ? '3D' : '2D'}
+          </button>
+        ))}
+      </div>
+      <p className="small mut">Auto shows flat 2D steps if this phone struggles with 3D or is set to reduce motion.</p>
     </section>
   );
 }

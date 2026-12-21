@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store';
-import { EX, EXERCISES, PATTERN_LABEL, targetText, usable } from '../lib/exercises';
+import { EX, EXERCISES, PATTERN_LABEL, canLoad, targetText, usable } from '../lib/exercises';
 import { historyOf, newRecords } from '../lib/progress';
 import { currentAi, postWorkout, suggestSwap } from '../lib/coach';
 import { friendlyError, hasAi } from '../lib/ai';
 import { Icon, Ring, Sheet, Stepper, go, toast, useNow } from '../components/ui';
 import type { Session, Slot } from '../lib/types';
+
+// The form demo (and its 3D code) loads only when "Form" is tapped, so the player never waits for it.
+const FormDemo = lazy(() => import('../components/FormDemo').then((m) => ({ default: m.FormDemo })));
 
 const FEEL = ['Rough', 'Meh', 'OK', 'Good', 'Great'];
 const EFFORT: [number, string][] = [
@@ -38,6 +41,7 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
   const now = useNow(500);
   const slot = a.slots[a.idx];
   const ex = EX[slot.exerciseId];
+  const place = useStore((s) => s.profile.place);
   const done = a.sets.filter((x) => x.exerciseId === slot.exerciseId);
   const last = historyOf(sessions, slot.exerciseId)[0];
   const suggest = last?.[done.length]?.reps ?? last?.at(-1)?.reps ?? slot.low;
@@ -45,6 +49,7 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
   const [load, setLoad] = useState(slot.loadKg);
   const [rpe, setRpe] = useState<number | null>(null);
   const [swap, setSwap] = useState(false);
+  const [form, setForm] = useState(false);
   const [finish, setFinish] = useState(false);
   const allDone = done.length >= slot.sets;
 
@@ -67,7 +72,7 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
   }, [rest, a.restEnd]);
 
   const log = () => {
-    logSet({ exerciseId: slot.exerciseId, reps, loadKg: ex?.loadable ? load : 0, rpe: rpe ?? undefined });
+    logSet({ exerciseId: slot.exerciseId, reps, loadKg: canLoad(ex, place) ? load : 0, rpe: rpe ?? undefined });
     const nowDone = done.length + 1;
     if (nowDone < slot.sets || a.idx < a.slots.length - 1) setRest(Date.now() + slot.restS * 1000);
   };
@@ -104,12 +109,18 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
         </div>
         <p className="mut">
           {slot.sets} sets × {targetText(ex, slot.low, slot.high)}
-          {ex?.loadable && slot.loadKg ? ` · ${slot.loadKg} kg in the backpack` : ''}
+          {canLoad(ex, place) && slot.loadKg ? ` · ${slot.loadKg} kg in the backpack` : ''}
           {last ? ` · last time ${last.map((x) => x.reps).join(', ')}` : ''}
         </p>
         <ul className="small mut" style={{ margin: 0, paddingLeft: 18 }}>
           {ex?.cues.map((c) => <li key={c}>{c}</li>)}
         </ul>
+        {!a.sets.length && a.idx === 0 && <p className="small" style={{ margin: 0 }}>{WARMUP[place]}</p>}
+        {ex?.demo && (
+          <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setForm(true)}>
+            <Icon name="play" size={16} fill /> Watch the form
+          </button>
+        )}
       </section>
 
       {rest > 0 ? (
@@ -143,12 +154,12 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
 
       {!allDone ? (
         <section className="card stack" style={{ gap: 12 }}>
-          <div className={ex?.loadable ? 'grid2' : 'stack'}>
+          <div className={canLoad(ex, place) ? 'grid2' : 'stack'}>
             <label className="field">
               <span>{ex?.unit === 'secs' ? 'Seconds' : 'Reps'}{ex?.perSide ? ' (each side)' : ''}</span>
               <Stepper value={reps} onChange={setReps} label={ex?.unit === 'secs' ? 'seconds' : 'reps'} step={ex?.unit === 'secs' ? 5 : 1} min={0} max={300} />
             </label>
-            {ex?.loadable && (
+            {canLoad(ex, place) && (
               <label className="field">
                 <span>Backpack kg</span>
                 <Stepper value={load} onChange={setLoad} label="backpack kilograms" step={0.5} min={0} max={40} />
@@ -197,6 +208,15 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
       </div>
 
       {swap && <SwapSheet slot={slot} onClose={() => setSwap(false)} />}
+      {form && ex?.demo && (
+        <Sheet onClose={() => setForm(false)} label={`How to do ${ex.name}`}>
+          <h2 className="h2">{ex.name}</h2>
+          <Suspense fallback={<p className="mut">Loading…</p>}>
+            <FormDemo demo={ex.demo} />
+          </Suspense>
+          <p className="small mut">Stop if anything hurts.</p>
+        </Sheet>
+      )}
       {finish && (
         <FinishSheet
           onClose={() => setFinish(false)}
@@ -214,21 +234,27 @@ function Player({ onDone }: { onDone: (r: { session: Session; lines: string[]; r
   );
 }
 
+/** Shown before the first set. */
+const WARMUP = {
+  park: 'Warm up first, 5–10 min: easy jog or skips, arm circles, 10 scap pull-ups, a 20 s dead hang and a few easy push-ups.',
+  home: 'Warm up first, 5 min: march or skip on the spot, arm circles and a few easy squats and push-ups.',
+} as const;
+
 function SwapSheet({ slot, onClose }: { slot: Slot; onClose: () => void }) {
   const ex = EX[slot.exerciseId];
-  const hasGrip = useStore((s) => s.profile.hasGrip);
+  const gear = useStore((s) => s.profile);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [why, setWhy] = useState('');
   const [pick, setPick] = useState<string | null>(null);
-  const options = EXERCISES.filter((e) => e.pattern === ex?.pattern && e.id !== slot.exerciseId && usable(e, hasGrip));
+  const options = EXERCISES.filter((e) => e.pattern === ex?.pattern && e.id !== slot.exerciseId && usable(e, gear));
 
   const apply = (forPlan: boolean) => {
     if (!pick) return;
     const st = useStore.getState();
     const a = st.active!;
     const to = EX[pick];
-    const fix = (s: Slot): Slot => (s.exerciseId === slot.exerciseId ? { ...s, exerciseId: pick, loadKg: to.loadable ? s.loadKg : 0, ...(to.unit !== ex?.unit ? (to.unit === 'secs' ? { low: 20, high: 40 } : { low: 8, high: 12 }) : {}) } : s);
+    const fix = (s: Slot): Slot => (s.exerciseId === slot.exerciseId ? { ...s, exerciseId: pick, loadKg: canLoad(to, gear.place) ? s.loadKg : 0, ...(to.unit !== ex?.unit ? (to.unit === 'secs' ? { low: 20, high: 40 } : { low: 8, high: 12 }) : {}) } : s);
     useStore.setState({ active: { ...a, slots: a.slots.map(fix) } });
     if (forPlan) {
       const p = st.program;

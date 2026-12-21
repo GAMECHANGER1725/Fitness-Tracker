@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Fitness Tracker: a personal, mobile-first PWA (React 19 + Vite + zustand, TypeScript) for home workouts (bodyweight, a loaded backpack, a forearm trainer), waking at 6 am and sleep, with an AI coach. Sister app of Fuel Log (`GAMECHANGER1725/fuel-log`), which it reads for food. No backend: data lives in localStorage; optional sync goes through a private GitHub Gist. Deployed to GitHub Pages at `/Fitness-Tracker/`, the same origin as Fuel Log (`/fuel-log/`).
+Fitness Tracker: a personal, mobile-first PWA (React 19 + Vite + zustand, TypeScript) for calisthenics at the park (bars, dip bars, benches) or at home (bodyweight, a loaded backpack, a forearm trainer), waking at 6 am and sleep, with an AI coach. Sister app of Fuel Log (`GAMECHANGER1725/fuel-log`), which it reads for food. No backend: data lives in localStorage; optional sync goes through a private GitHub Gist. Deployed to GitHub Pages at `/Fitness-Tracker/`, the same origin as Fuel Log (`/fuel-log/`).
 
 ## Commands
 
@@ -23,14 +23,16 @@ There is no linter. CI (`.github/workflows/deploy.yml`) runs `npm test` then `np
 
 **Single store, local-first.** `src/lib/store.ts` is one zustand store persisted as `fitness-v1`, holding `AppData` (`types.ts`). `dataOf()` strips the actions. Anything from storage, backups or the gist goes through `normalize()` in `backup.ts`; `DEFAULT_DATA` has the owner's stats built in (no onboarding).
 
-**Training.** `exercises.ts` is the library: each exercise sits on a ladder (`ladder`, `step`) and lists its equipment (`bw`, `pack`, `grip`). `program.ts` holds the default upper/lower week and `slotsFor` (deload and easy-day set cuts). `progress.ts` is the pure rule set:
-- `progressSlot`/`applySession` (double progression: +2 kg for backpack moves, harder variation for bodyweight ones, then the rep range; step back after two short sessions);
+**Training.** `exercises.ts` is the library: each exercise sits on a ladder (`ladder`, `step`) and lists its equipment (`bw`, `pack`, `grip`, `bar`, `dip`) and optionally `where`. `usable(e, profile)` says whether it works at `profile.place` (park: no backpack; home: no bars); `canLoad` allows backpack kg at home only; `harder`/`easier` take a filter so ladders skip steps you can't do there. `program.ts` holds `PARK_PROGRAM` (the default) and `HOME_PROGRAM`, `programFor`/`switchPlace` (move the plan between places, keeping earned variations; logged and undoable), and `slotsFor` (deload and easy-day set cuts). The persist version is 3: an older save is moved to the park once in `migrate`; `normalize` reads a save without `profile.place` as home. `progress.ts` is the pure rule set:
+- `progressSlot`/`applySession` (double progression: +2 kg for backpack moves at home, the next harder variation usable where you train, then the rep range; step back after two short sessions);
 - `records`;
 - `guardProgram` (the limits on any AI or proposed change);
 - `diffPrograms`;
 - `deloadDue`.
 
 Finishing a workout (`finishWorkout` in the store) runs progression and logs a `ProgramChange` (with `before`, so it can be undone).
+
+**Form demos.** `rig.ts` is a mannequin skeleton (pose = root + joint angles, forward kinematics, arm/leg IK, pose blending). `demos.ts` builds each demo from a function of u (0 = start, 1 = far end) plus phases, cues and gear; `Exercise.demo` (set in `DEMO_OF` in `exercises.ts`) links an exercise to one. `components/FormDemo.tsx` shows it: the 3D scene in `src/three/` (the only code that imports three, reached by dynamic import) or a 2D SVG fallback from the same poses. `use3d.ts` picks 3D or 2D (the per-device `view3d` setting, WebGL, reduced motion, a measured slow flag). The workout player and Train open `FormDemo` with `React.lazy`, so they never load 3D code up front. `tests/rig.test.ts` checks bone lengths, smooth loops, feet on the floor and safe technique; `#/lab` shows every demo; `scripts/perf-3d.mjs` checks the budget.
 
 **Sleep.** `sleep.ts`:
 - a `Night` is keyed by the morning you woke up (`nightKey`: bed + 12 h);
@@ -60,7 +62,7 @@ Finishing a workout (`finishWorkout` in the store) runs progression and logs a `
 - deletions: in `tomb`, session ids and `night:<date>`;
 - profile, settings, program and log: newest `mod` wins.
 
-Per-device fields (AI keys and models, `aiFirst`, theme, `active` workout, `seen`) stay out of the gist: `LOCAL_ONLY` in `store.ts` and `toDoc`/`applyDoc` encode this. Docs are key-sorted so equal docs compare equal.
+Per-device fields (AI keys and models, `aiFirst`, theme, `view3d`, `active` workout, `seen`) stay out of the gist: `LOCAL_ONLY` in `store.ts` and `toDoc`/`applyDoc` encode this. Docs are key-sorted so equal docs compare equal.
 
 **Reminders.** `reminders.ts` handles wind-down, workout and wake nudges via the service worker (`public/sw-extra.js` opens the tab named in `data.path`). They only fire while the app is alive. The on/off flag is per device.
 
