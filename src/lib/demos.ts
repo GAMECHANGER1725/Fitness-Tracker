@@ -1,5 +1,5 @@
-// Form demos: for the main home exercises, a short loop of poses for the mannequin (rig.ts), the gear to draw
-// around it (a mat, a chair, the backpack) and one plain cue per phase. Pure data and maths: the 3D view and
+// Form demos: for the main park and home exercises, a short loop of poses for the mannequin (rig.ts), the gear to
+// draw around it (the bars, a bench, a mat, a chair, the backpack) and one plain cue per phase. Pure data and maths: the 3D view and
 // the 2D fallback both read this. The longer form cues live on the exercises (EX[id].cues).
 
 import { ANKLE_Y, FOOT_R, HEAD_R, STAND_Y, add, apply, dist, fk, mid, mixPose, mixV, norm, pin, pose, reachArm, reachLeg, rotX, sub, ease, type JointName, type Joints, type Part, type Pose, type Side, type Vec3 } from './rig';
@@ -273,6 +273,75 @@ function plank(u: number): Pose {
   return hands(mixPose(kneel, up, u), [0.15, 0.04, sh[2] + 0.31], [0.15, -1, -0.45]);
 }
 
+// ----- At the park: the bars ----------------------------------------------------------------
+
+const BAR_Y = 2.2; // pull-up bar
+const HANG = BAR_Y - 0.615; // shoulder height hanging with (nearly) straight arms
+
+/** Hanging from the bar: shoulders pinned under it, hands on it. `legs` bends the hips and knees. */
+function hang(sh: Vec3, pitch: number, hand: Vec3, pole: Vec3, legs: Partial<Pose['l']> = {}, neck = 0): Pose {
+  const p = pin(pose({ pitch, neck, both: { hipFlex: 6, knee: 12, ankle: -25, ...legs } }), shoulders, sh);
+  return hands(p, hand, pole);
+}
+
+// Pull-up: hands a bit wider than the shoulders; from straight arms until the chin clears the bar.
+const PULL_HAND: Vec3 = [0.3, BAR_Y, 0];
+function pullup(u: number): Pose {
+  return hang([0, lerp(HANG, BAR_Y - 0.1, u), lerp(0, -0.16, u)], lerp(0, -10, u), PULL_HAND, [1, -0.7, 0.1], { hipFlex: lerp(6, 14, u), knee: lerp(12, 24, u) }, lerp(0, -12, u));
+}
+// Chin-up: palms facing you, shoulder width; elbows come down in front.
+const CHIN_HAND: Vec3 = [0.19, BAR_Y, 0];
+function chinup(u: number): Pose {
+  return hang([0, lerp(HANG, BAR_Y - 0.1, u), lerp(0, -0.17, u)], lerp(0, -12, u), CHIN_HAND, [0.35, -1, 0.55], { hipFlex: lerp(6, 16, u), knee: lerp(12, 22, u) }, lerp(0, -14, u));
+}
+
+// Dead hang: stand on a low step under the bar, take the grip, then lift your feet and hang.
+function deadHang(u: number): Pose {
+  const off = hang([0, HANG, 0], 0, PULL_HAND, [1, -0.7, 0.1], { hipFlex: 25, knee: 75, ankle: -30 });
+  const on = reachLeg(reachLeg(off, 'l', [0.12, STEP + ANKLE_Y, 0.02], [0.12, 0, 1]), 'r', [-0.12, STEP + ANKLE_Y, 0.02], [-0.12, 0, 1]);
+  return mixPose(on, off, u);
+}
+
+// Hanging knee raise: from a still hang, knees up above the hips, then down slowly.
+function kneeRaise(u: number): Pose {
+  return hang([0, HANG, 0], lerp(0, -6, u), PULL_HAND, [1, -0.7, 0.1], { hipFlex: lerp(6, 105, u), knee: lerp(12, 100, u), ankle: lerp(-25, -15, u) });
+}
+
+// Australian row: under a waist-high bar, heels on the ground, body straight; chest to the bar.
+// The body turns about the heels as one line, like an upside-down push-up.
+function rowBody(lift: number): Pose {
+  const p = pose({ pitch: -(90 - lift), neck: 8, both: { ankle: 0 } });
+  return pin(p, (j) => mid(j.lHeel, j.rHeel), [0, FOOT_R, 0.75]);
+}
+const ROW_TOP = 32;
+const LOW_BAR: Vec3 = (() => {
+  const sh = shoulders(fk(rowBody(ROW_TOP)));
+  return [0.28, sh[1] + 0.2, sh[2] + 0.04];
+})();
+const LOW_BAR_Y = LOW_BAR[1];
+/** The body angle at which the shoulders are `reach` from the bar (bisection; the distance shrinks as you rise). */
+function rowLift(reach: number): number {
+  let lo = 2, hi = ROW_TOP;
+  for (let i = 0; i < 40; i++) {
+    const m = (lo + hi) / 2;
+    if (dist(fk(rowBody(m)).lShoulder, LOW_BAR) > reach) lo = m;
+    else hi = m;
+  }
+  return (lo + hi) / 2;
+}
+const ROW_LOW = rowLift(0.612);
+function barRow(u: number): Pose {
+  return hands(rowBody(lerp(ROW_LOW, ROW_TOP, u)), LOW_BAR, [0.7, -1, -0.2]);
+}
+
+// Parallel bar dip: straight arms on the bars, lean a little forward, lower to elbows at 90°.
+const DIP_Y = 1.2;
+const DIP_HAND: Vec3 = [0.25, DIP_Y, 0];
+function barDip(u: number): Pose {
+  const p = pin(pose({ pitch: lerp(4, 16, u), neck: -4, both: { hipFlex: 20, knee: 75, ankle: -20 } }), shoulders, [0, DIP_Y + lerp(0.608, 0.4, u), lerp(-0.02, 0.06, u)]);
+  return hands(p, DIP_HAND, [0.2, 0, -1]);
+}
+
 // ----- Gear ---------------------------------------------------------------------------
 
 const mat = (len = 2, z = -0.1): Prop => ({ kind: 'box', at: [0, 0.008, z], size: [0.7, 0.016, len], tone: 'mat' });
@@ -283,9 +352,58 @@ const chair = (at: Vec3, w = 0.44): Prop[] => [
   { kind: 'box', at: [at[0], (CHAIR - 0.06) / 2, at[2]], size: [w * 0.85, CHAIR - 0.06, 0.36], tone: 'frame' },
 ];
 
+/** A bar between two upright posts. `along` = 'x' runs across the body (pull-up bar), 'z' front to back (dip bars). */
+function bar(y: number, at: Vec3, half: number, along: 'x' | 'z' = 'x'): Prop[] {
+  const end = (k: number): Vec3 => (along === 'x' ? [at[0] + k * half, y, at[2]] : [at[0], y, at[2] + k * half]);
+  const foot = (k: number): Vec3 => [end(k)[0], 0, end(k)[2]];
+  return [
+    { kind: 'rod', a: end(-1), b: end(1), r: 0.018, extend: 0.03, tone: 'steel' },
+    { kind: 'rod', a: foot(-1), b: end(-1), r: 0.032, tone: 'steel' },
+    { kind: 'rod', a: foot(1), b: end(1), r: 0.032, tone: 'steel' },
+  ];
+}
+const pullBar = () => bar(BAR_Y, [0, 0, 0], 0.7);
+const dipBars = () => [...bar(DIP_Y, [DIP_HAND[0], 0, 0], 0.5, 'z'), ...bar(DIP_Y, [-DIP_HAND[0], 0, 0], 0.5, 'z')];
+
 // ----- The demos --------------------------------------------------------------------------
 
 const list: Demo[] = [
+  demo('pullup', 'Pull-up', { yaw: 40, pitch: 6, dist: 5.4, target: [0, 1.45, 0] }, ['arm', 'torso'], pullBar(), pullup, [
+    { name: 'Hang', cue: 'Hands a bit wider than your shoulders, arms straight, shoulders pulled down.', to: 0, secs: 0.6 },
+    { name: 'Pull', cue: 'Pull your chest toward the bar. No swinging or kicking.', to: 1, secs: 1.2 },
+    { name: 'Top', cue: 'Chin over the bar.', to: 1, secs: 0.4 },
+    { name: 'Lower', cue: 'Lower for 2 seconds (3–5 on a negative) to straight arms.', to: 0, secs: 2.6 },
+  ]),
+  demo('chinup', 'Chin-up', { yaw: 50, pitch: 6, dist: 5.4, target: [0, 1.45, 0] }, ['arm', 'torso'], pullBar(), chinup, [
+    { name: 'Hang', cue: 'Palms facing you, shoulder width. Arms straight.', to: 0, secs: 0.6 },
+    { name: 'Pull', cue: 'Pull your chest up. Elbows come down in front of you.', to: 1, secs: 1.2 },
+    { name: 'Top', cue: 'Chin over the bar. Squeeze your biceps.', to: 1, secs: 0.4 },
+    { name: 'Lower', cue: 'Lower for 2 seconds (3–5 on a negative) to straight arms.', to: 0, secs: 2.6 },
+  ]),
+  demo('dead-hang', 'Dead hang', { yaw: 40, pitch: 6, dist: 5.2, target: [0, 1.35, 0] }, ['arm'], [...pullBar(), { kind: 'box', at: [0, STEP / 2, 0.04], size: [0.6, STEP, 0.36], tone: 'frame' }], deadHang, [
+    { name: 'Grip', cue: 'Stand on a step under the bar. Overhand grip, arms straight.', to: 0, secs: 1 },
+    { name: 'Hang', cue: 'Lift your feet. Shoulders gently pulled down, away from your ears.', to: 1, secs: 1.2 },
+    { name: 'Hold', cue: 'Stay still and breathe. Step down whenever your grip goes.', to: 1, secs: 3 },
+    { name: 'Down', cue: 'Feet back on the step.', to: 0, secs: 1 },
+  ]),
+  demo('hanging-knee-raise', 'Hanging knee raise', { yaw: 62, pitch: 6, dist: 5.2, target: [0, 1.35, 0.1] }, ['torso', 'leg'], pullBar(), kneeRaise, [
+    { name: 'Hang', cue: 'Still dead hang, shoulders pulled down.', to: 0, secs: 0.6 },
+    { name: 'Lift', cue: 'Bring your knees up above your hips.', to: 1, secs: 1.2 },
+    { name: 'Squeeze', cue: 'Pause and squeeze your abs.', to: 1, secs: 0.5 },
+    { name: 'Lower', cue: 'Lower slowly. No swinging into the next rep.', to: 0, secs: 2 },
+  ]),
+  demo('bar-row', 'Australian row', { yaw: 70, pitch: 12, dist: 4.3, target: [0, 0.6, 0.05] }, ['arm', 'torso'], bar(LOW_BAR_Y, [0, 0, LOW_BAR[2]], 0.7), barRow, [
+    { name: 'Hang', cue: 'Under a waist-high bar, heels down, body straight, arms straight.', to: 0, secs: 0.6 },
+    { name: 'Pull', cue: 'Pull your chest to the bar. Hips stay up in line.', to: 1, secs: 1 },
+    { name: 'Squeeze', cue: 'Squeeze your shoulder blades for 1 second.', to: 1, secs: 1 },
+    { name: 'Lower', cue: '2 seconds down to straight arms.', to: 0, secs: 2 },
+  ]),
+  demo('bar-dip', 'Parallel bar dip', { yaw: 60, pitch: 8, dist: 4.8, target: [0, 1.2, 0] }, ['arm', 'torso'], dipBars(), barDip, [
+    { name: 'Top', cue: 'Arms straight on the bars, shoulders down, knees bent.', to: 0, secs: 0.6 },
+    { name: 'Lower', cue: '2 seconds down (3–5 on a negative), leaning slightly forward.', to: 1, secs: 2 },
+    { name: 'Bottom', cue: 'Stop when your elbows reach 90°. No deeper.', to: 1, secs: 0.4 },
+    { name: 'Press', cue: 'Press back up to straight arms.', to: 0, secs: 1 },
+  ]),
   demo('pushup', 'Push-up', { yaw: 62, pitch: 14, dist: 3.5, target: [0, 0.32, -0.15] }, ['arm', 'torso'], [mat()], pushup, [
     { name: 'Start', cue: 'Hands a bit wider than your shoulders. Body in one straight line.', to: 0, secs: 0.6 },
     { name: 'Lower', cue: '2 seconds down, elbows about 45° from your body.', to: 1, secs: 2 },

@@ -113,7 +113,7 @@ function CheckIn() {
           <Switch on={auto} onChange={(v) => useCoach.getState().set({ auto: v })} label="Apply check-ins automatically" />
         </div>
         <p className="small dim">
-          The coach suggests; the app sets the limits: exercises from your home library only, at most 20 hard sets a week per area, volume up 20% at most, and bedtime moves 30 min a week at most.
+          The coach suggests; the app sets the limits: exercises from the library that work where you train, at most 20 hard sets a week per area, volume up 20% at most, and bedtime moves 30 min a week at most.
           {review ? ` Model: ${review.model}.` : ''}
         </p>
       </section>

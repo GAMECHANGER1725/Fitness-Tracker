@@ -1,15 +1,18 @@
 // Progression and the limits on any program change. Pure functions, all decided by code:
 //  - Double progression: when every planned set reaches the top of the range without grinding (RPE ≤ 8.5),
-//    the next step is backpack weight (+2 kg) for backpack exercises, or the next harder variation for
-//    bodyweight ones; when neither is possible the rep range moves up.
+//    the next step is backpack weight (+2 kg) for backpack exercises at home, or the next harder variation
+//    that works where you train (park: bars and benches; home: backpack and chair); when neither is possible
+//    the rep range moves up.
 //  - Two sessions in a row with every set under the bottom of the range → step back.
 //  - guardProgram() keeps any proposed program (from the AI coach or an edit) inside safe limits for a
-//    15-year-old training at home: library exercises only, 1–5 sets, sane ranges, the backpack no heavier
+//    15-year-old training at the park or at home: library exercises that work there only, 1–5 sets, sane ranges, the backpack no heavier
 //    than set in Profile, at most 20 hard sets a week per movement pattern, and total weekly volume up by
 //    at most 20% at a time.
 
 import type { Exercise, Pattern, PlanDay, Profile, Program, Session, SetLog, Slot } from './types';
-import { EX, easier, harder, usable } from './exercises';
+import { EX, canLoad, easier, harder, usable } from './exercises';
+
+type Kit = Pick<Profile, 'packMaxKg' | 'hasGrip' | 'place'>;
 
 export const LOAD_STEP = 2;
 export const MAX_SETS = 5;
@@ -43,7 +46,7 @@ export interface Step {
 }
 
 /** The next target for one slot, from its recent sessions (newest first; [0] is the one just finished). */
-export function progressSlot(slot: Slot, recent: SetLog[][], profile: Pick<Profile, 'packMaxKg' | 'hasGrip'>): Step {
+export function progressSlot(slot: Slot, recent: SetLog[][], profile: Kit): Step {
   const ex = EX[slot.exerciseId];
   const last = recent[0];
   if (!ex || !last?.length) return { slot, line: null };
@@ -54,12 +57,11 @@ export function progressSlot(slot: Slot, recent: SetLog[][], profile: Pick<Profi
 
   if (allTop && easyEnough) {
     const nextLoad = round1(slot.loadKg + LOAD_STEP);
-    const up = harder(ex.id);
-    const canUp = up && usable(up, profile.hasGrip);
-    const usesPack = ex.equip.includes('pack');
+    const up = harder(ex.id, (e) => usable(e, profile));
+    const usesPack = ex.equip.includes('pack') && profile.place === 'home';
     if (usesPack && nextLoad <= profile.packMaxKg) return { slot: { ...slot, loadKg: nextLoad }, line: `${ex.name}: ${slot.loadKg} → ${nextLoad} kg` };
-    if (canUp) return { slot: moveTo(slot, up, ex), line: `${ex.name} → ${up.name}` };
-    if (ex.loadable && nextLoad <= profile.packMaxKg) return { slot: { ...slot, loadKg: nextLoad }, line: `${ex.name}: add the backpack, ${nextLoad} kg` };
+    if (up) return { slot: moveTo(slot, up, ex), line: `${ex.name} → ${up.name}` };
+    if (canLoad(ex, profile.place) && nextLoad <= profile.packMaxKg) return { slot: { ...slot, loadKg: nextLoad }, line: `${ex.name}: add the backpack, ${nextLoad} kg` };
     const [, cap] = RANGE[ex.unit];
     if (slot.high + 2 <= cap) {
       const s = { ...slot, low: slot.low + 2, high: slot.high + 2 };
@@ -75,7 +77,7 @@ export function progressSlot(slot: Slot, recent: SetLog[][], profile: Pick<Profi
       const l = round1(slot.loadKg - LOAD_STEP);
       return { slot: { ...slot, loadKg: l }, line: `${ex.name}: ${slot.loadKg} → ${l} kg for now` };
     }
-    const down = easier(ex.id);
+    const down = easier(ex.id, (e) => usable(e, profile));
     if (down) return { slot: moveTo(slot, down, ex), line: `${ex.name} → ${down.name} for now` };
   }
   return { slot, line: null };
@@ -145,10 +147,10 @@ export function weeklySets(p: Program): Record<Pattern, number> {
 
 const total = (w: Record<Pattern, number>) => Object.values(w).reduce((a, b) => a + b, 0);
 
-function cleanSlot(v: unknown, profile: Pick<Profile, 'packMaxKg' | 'hasGrip'>): Slot | null {
+function cleanSlot(v: unknown, profile: Kit): Slot | null {
   const s = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const ex = EX[String(s.exerciseId ?? '')];
-  if (!ex || !usable(ex, profile.hasGrip)) return null;
+  if (!ex || !usable(ex, profile)) return null;
   const num = (x: unknown, d: number) => (typeof x === 'number' && Number.isFinite(x) ? x : typeof x === 'string' && x.trim() && Number.isFinite(+x) ? +x : d);
   const [lo, hi] = RANGE[ex.unit];
   let low = Math.round(clamp(num(s.low, ex.unit === 'secs' ? 20 : 8), lo, hi));
@@ -160,7 +162,7 @@ function cleanSlot(v: unknown, profile: Pick<Profile, 'packMaxKg' | 'hasGrip'>):
     low,
     high,
     restS: Math.round(clamp(num(s.restS, 60), 30, 180) / 15) * 15,
-    loadKg: ex.loadable ? round1(clamp(num(s.loadKg, 0), 0, profile.packMaxKg)) : 0,
+    loadKg: canLoad(ex, profile.place) ? round1(clamp(num(s.loadKg, 0), 0, profile.packMaxKg)) : 0,
   };
 }
 
@@ -189,7 +191,7 @@ function trim(p: Program, over: (p: Program) => Pattern | 'total' | null): Progr
 }
 
 /** Make a proposed program safe. Days and the weekly schedule stay as they are; only their exercises change. */
-export function guardProgram(cur: Program, proposed: unknown, profile: Pick<Profile, 'packMaxKg' | 'hasGrip'>): Program {
+export function guardProgram(cur: Program, proposed: unknown, profile: Kit): Program {
   const raw = (proposed && typeof proposed === 'object' ? proposed : {}) as { days?: unknown };
   const given = Array.isArray(raw.days) ? (raw.days as Record<string, unknown>[]) : [];
   const days = cur.days.map((d): PlanDay => {

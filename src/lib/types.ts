@@ -3,8 +3,10 @@
 import type { Provider } from './ai';
 
 export type Pattern = 'push' | 'pull' | 'legs' | 'hinge' | 'core' | 'grip';
-/** bw = bodyweight, pack = backpack for load, grip = forearm trainer. */
-export type Equip = 'bw' | 'pack' | 'grip';
+/** bw = bodyweight, pack = backpack for load, grip = forearm trainer, bar = pull-up bar, dip = parallel bars. */
+export type Equip = 'bw' | 'pack' | 'grip' | 'bar' | 'dip';
+/** Where you train: the calisthenics park (bars, benches, no backpack) or at home (backpack, chair, no bar). */
+export type Place = 'park' | 'home';
 
 export interface Exercise {
   id: string;
@@ -17,8 +19,10 @@ export interface Exercise {
   unit: 'reps' | 'secs';
   /** Done one side at a time; the target is per side. */
   perSide?: boolean;
-  /** Takes a backpack for extra load. */
+  /** Takes a backpack for extra load (at home). */
   loadable?: boolean;
+  /** Only done in one place (a chair dip is a home move; the park has a bench). */
+  where?: Place;
   /** Progression ladder this exercise is on, and its step (1 = easiest). */
   ladder: string;
   step: number;
@@ -127,6 +131,8 @@ export interface Profile {
   /** Heaviest the backpack can be packed, kg. */
   packMaxKg: number;
   hasGrip: boolean;
+  /** Where the plan is built for. */
+  place: Place;
 }
 
 export interface Settings {

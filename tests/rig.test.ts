@@ -3,7 +3,8 @@ import { ANKLE_Y, BONES, FOOT_R, JOINTS, LEN, STAND_Y, dist, fk, lerpPose, mixPo
 import { DEMOS, DEMO_IDS, anchorAt, demoSecs, phasePose, phaseStart, sampleDemo } from '../src/lib/demos';
 import { EXERCISES } from '../src/lib/exercises';
 
-const IDS = ['pushup', 'incline-pushup', 'diamond-pushup', 'pike-pushup', 'chair-dip', 'pack-row', 'one-arm-row', 'pack-curl', 'squat', 'rdl', 'split-squat', 'bulgarian', 'glute-bridge', 'single-leg-bridge', 'wall-sit', 'calf-raise', 'dead-bug', 'plank'];
+const IDS = ['pushup', 'incline-pushup', 'diamond-pushup', 'pike-pushup', 'chair-dip', 'pack-row', 'one-arm-row', 'pack-curl', 'squat', 'rdl', 'split-squat', 'bulgarian', 'glute-bridge', 'single-leg-bridge', 'wall-sit', 'calf-raise', 'dead-bug', 'plank', 'pullup', 'chinup', 'dead-hang', 'hanging-knee-raise', 'bar-row', 'bar-dip'];
+const BARS = ['pullup', 'chinup', 'dead-hang', 'hanging-knee-raise', 'bar-row', 'bar-dip'];
 
 /** Bones whose two ends sit on one rigid segment, with their length. */
 const RIGID: [keyof Joints, keyof Joints, number][] = (['l', 'r'] as const).flatMap((s): [keyof Joints, keyof Joints, number][] => [
@@ -100,7 +101,7 @@ describe('rig', () => {
 });
 
 describe('demos', () => {
-  it('has the home demos, and every exercise demo resolves', () => {
+  it('has the park and home demos, and every exercise demo resolves', () => {
     expect([...DEMO_IDS].sort()).toEqual([...IDS].sort());
     const used = EXERCISES.filter((e) => e.demo);
     expect(used.length).toBeGreaterThanOrEqual(IDS.length);
@@ -128,6 +129,8 @@ describe('demos', () => {
     for (const id of ['squat', 'rdl', 'split-squat', 'bulgarian']) expect(secs(id, id === 'rdl' ? 'Hinge' : 'Lower'), id).toBeGreaterThan(secs(id, 'Stand up'));
     expect(secs('pack-curl', 'Lower')).toBeGreaterThan(secs('pack-curl', 'Curl'));
     expect(secs('pack-row', 'Lower')).toBeGreaterThan(secs('pack-row', 'Pull'));
+    for (const id of ['pullup', 'chinup', 'bar-row', 'hanging-knee-raise']) expect(secs(id, 'Lower'), id).toBeGreaterThan(secs(id, id === 'hanging-knee-raise' ? 'Lift' : 'Pull'));
+    expect(secs('bar-dip', 'Lower')).toBeGreaterThan(secs('bar-dip', 'Press'));
   });
 
   it('keeps every bone its length and every joint above the floor, all the way round', () => {
@@ -188,7 +191,7 @@ describe('demos', () => {
   });
 
   it('is mirror-symmetric where the exercise is', () => {
-    for (const id of ['pushup', 'incline-pushup', 'diamond-pushup', 'pike-pushup', 'chair-dip', 'pack-row', 'pack-curl', 'squat', 'rdl', 'glute-bridge', 'wall-sit', 'calf-raise', 'plank']) {
+    for (const id of ['pushup', 'incline-pushup', 'diamond-pushup', 'pike-pushup', 'chair-dip', 'pack-row', 'pack-curl', 'squat', 'rdl', 'glute-bridge', 'wall-sit', 'calf-raise', 'plank', ...BARS]) {
       for (const f of frames(id, 0.21)) {
         for (const n of ['Elbow', 'Hand', 'Knee', 'Toe'] as const) {
           const l = f.j[`l${n}`], r = f.j[`r${n}`];
@@ -273,6 +276,45 @@ describe('demos', () => {
     expect(Math.abs(db.lKnee[2] - db.lHip[2])).toBeLessThan(0.05);
     const pl = fk(DEMOS.plank.phases[2].pose);
     expect(Math.abs(pl.lElbow[2] - pl.lShoulder[2])).toBeLessThan(0.08);
+  });
+
+  it('keeps hands on the bars and shows safe bar work', () => {
+    // Hands never slide along or off the bar.
+    for (const id of BARS) {
+      const h0 = fk(DEMOS[id].phases[0].pose);
+      for (const f of frames(id)) {
+        expect(dist(f.j.lHand, h0.lHand), `${id} @${f.t.toFixed(2)}`).toBeLessThan(0.02);
+        expect(dist(f.j.rHand, h0.rHand), `${id} @${f.t.toFixed(2)}`).toBeLessThan(0.02);
+      }
+    }
+    // Hanging moves: feet clear of the floor (the dead hang starts on a step, so only once it hangs).
+    for (const id of ['pullup', 'chinup', 'hanging-knee-raise', 'bar-dip'])
+      for (const f of frames(id)) for (const n of ['lToe', 'rToe', 'lHeel', 'rHeel'] as const) expect(f.j[n][1], `${id} ${n}`).toBeGreaterThan(0.1);
+    const hung = fk(DEMOS['dead-hang'].phases[2].pose);
+    expect(Math.min(hung.lToe[1], hung.lHeel[1])).toBeGreaterThan(0.18 + 0.05);
+    const onStep = fk(DEMOS['dead-hang'].phases[0].pose);
+    expect(Math.abs(onStep.lHeel[1] - (0.18 + 0.035))).toBeLessThan(0.02);
+    // Every rep starts from (nearly) straight arms: a full range, no half reps.
+    for (const id of ['pullup', 'chinup', 'dead-hang', 'hanging-knee-raise', 'bar-row', 'bar-dip']) expect(DEMOS[id].phases[0].pose.l.elbow, id).toBeLessThan(25);
+    // Pull-up and chin-up: the chin clears the bar at the top.
+    for (const id of ['pullup', 'chinup']) {
+      const top = fk(DEMOS[id].phases[2].pose);
+      expect(top.head[1] - 0.105, id).toBeGreaterThan(2.2 - 0.03);
+    }
+    // Dips: elbows no deeper than about 90°.
+    const bottom = DEMOS['bar-dip'].phases[2].pose.l.elbow;
+    expect(bottom).toBeGreaterThan(70);
+    expect(bottom).toBeLessThan(100);
+    // Australian row: heels stay down and the body stays one straight line, heels to shoulders.
+    for (const f of frames('bar-row', 0.2)) {
+      expect(Math.abs(f.j.lHeel[1] - FOOT_R)).toBeLessThan(0.02);
+      const along = (f.j.pelvis[2] - f.j.lHeel[2]) / (f.j.lShoulder[2] - f.j.lHeel[2]);
+      const line = f.j.lHeel[1] + (f.j.lShoulder[1] - f.j.lHeel[1]) * along;
+      expect(Math.abs(f.j.pelvis[1] - line)).toBeLessThan(0.06);
+    }
+    // Knee raise: knees come above the hips.
+    const kr = fk(DEMOS['hanging-knee-raise'].phases[2].pose);
+    expect(kr.lKnee[1]).toBeGreaterThan(kr.lHip[1]);
   });
 
   it('places gear on real anchors', () => {

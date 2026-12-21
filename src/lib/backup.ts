@@ -3,14 +3,14 @@
 
 import type { ActiveWorkout, AppData, Night, PlanDay, Program, ProgramChange, Session, SetLog, Slot } from './types';
 import { DEFAULT_GEMINI_MODEL, DEFAULT_MODEL } from './ai';
-import { DEFAULT_PROGRAM } from './program';
+import { HOME_PROGRAM, PARK_PROGRAM } from './program';
 import { EX } from './exercises';
 import { isKey } from './dates';
 
 // Personal app: starts set up for its one user (same stats as Fuel Log).
 export const DEFAULT_DATA: AppData = {
   v: 1,
-  profile: { name: 'Vaidik', age: 15, sex: 'male', heightCm: 182, weightKg: 58.3, packMaxKg: 15, hasGrip: true },
+  profile: { name: 'Vaidik', age: 15, sex: 'male', heightCm: 182, weightKg: 58.3, packMaxKg: 15, hasGrip: true, place: 'park' },
   settings: {
     wakeTarget: '06:00',
     sleepGoalH: 8.5,
@@ -24,7 +24,7 @@ export const DEFAULT_DATA: AppData = {
     geminiModel: DEFAULT_GEMINI_MODEL,
     aiFirst: 'deepseek',
   },
-  program: DEFAULT_PROGRAM,
+  program: PARK_PROGRAM,
   programLog: [],
   sessions: {},
   nights: {},
@@ -54,7 +54,7 @@ function slot(v: unknown): Slot | null {
   return { exerciseId: id, sets: Math.round(num(s.sets, 3, 1, 10)), low, high: Math.round(num(s.high, low, low, 300)), restS: Math.round(num(s.restS, 60, 0, 600)), loadKg: num(s.loadKg, 0, 0, 60) };
 }
 
-function program(v: unknown): Program {
+function program(v: unknown, fallback: Program = PARK_PROGRAM): Program {
   const p = obj(v);
   const days = arr(p.days)
     .slice(0, 7)
@@ -65,7 +65,7 @@ function program(v: unknown): Program {
       return id && slots.length ? { id, name: str(x.name, 30) || 'Workout', slots } : null;
     })
     .filter((d): d is PlanDay => !!d);
-  if (!days.length) return DEFAULT_PROGRAM;
+  if (!days.length) return fallback;
   const ids = new Set(days.map((d) => d.id));
   const wk = arr(p.week);
   const week = Array.from({ length: 7 }, (_, i) => (typeof wk[i] === 'string' && ids.has(wk[i] as string) ? (wk[i] as string) : null));
@@ -159,6 +159,9 @@ export function normalize(v: unknown): AppData {
     const n = night(k, x);
     if (n) nights[k] = n;
   }
+  // Saved before the park plan existed: that plan was built for home.
+  const place = p.place === 'park' || p.place === 'home' ? p.place : d.program ? 'home' : D.profile.place;
+  const tpl = place === 'park' ? PARK_PROGRAM : HOME_PROGRAM;
   const tomb: Record<string, number> = {};
   for (const [k, x] of Object.entries(obj(d.tomb))) if (k.length <= 60) tomb[k] = num(x, 0, 0, MS);
   return {
@@ -171,6 +174,7 @@ export function normalize(v: unknown): AppData {
       weightKg: num(p.weightKg, D.profile.weightKg, 25, 250),
       packMaxKg: num(p.packMaxKg, D.profile.packMaxKg, 0, 40),
       hasGrip: typeof p.hasGrip === 'boolean' ? p.hasGrip : D.profile.hasGrip,
+      place,
     },
     settings: {
       wakeTarget: time(s.wakeTarget, D.settings.wakeTarget),
@@ -185,7 +189,7 @@ export function normalize(v: unknown): AppData {
       geminiModel: str(s.geminiModel, 80) || D.settings.geminiModel,
       aiFirst: s.aiFirst === 'gemini' ? 'gemini' : 'deepseek',
     },
-    program: d.program ? program(d.program) : D.program,
+    program: d.program ? program(d.program, tpl) : tpl,
     programLog: arr(d.programLog).slice(-20).map(change).filter((c): c is ProgramChange => !!c),
     sessions,
     nights,

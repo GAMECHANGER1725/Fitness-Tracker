@@ -1,14 +1,46 @@
-// The weekly plan. Default: upper/lower, 4 days a week, about 40 minutes each.
+// The weekly plan. Default: the calisthenics park, upper/lower, 4 days a week, about an hour each.
 // Built for a 15-year-old on a bulk: moderate volume, reps well short of failure, progress by adding
-// reps, then backpack weight, then a harder variation (progress.ts). The coach can change it within limits.
+// reps, then a harder variation (or backpack weight at home; progress.ts). The coach can change it within limits.
+// The home plan (backpack, chair, forearm trainer) stays one switch away in Profile.
 
-import type { PlanDay, Program, Slot } from './types';
+import type { AppData, Place, PlanDay, Program, ProgramChange, Slot } from './types';
 import { dateOf } from './dates';
-import { EX } from './exercises';
+import { EX, PLACE_LABEL, canLoad, usable, type Gear } from './exercises';
+import { diffPrograms } from './progress';
 
 const S = (exerciseId: string, sets: number, low: number, high: number, restS = 90, loadKg = 0): Slot => ({ exerciseId, sets, low, high, restS, loadKg });
 
-export const DEFAULT_PROGRAM: Program = {
+// Park: about 45–50 minutes of sets and rest, plus a 5–10 minute warm-up (shown in the player), so about an hour.
+// Pull-ups start as negatives (lowering only) until you can do a few clean ones; dips start on the bench.
+export const PARK_PROGRAM: Program = {
+  days: [
+    {
+      id: 'upper-a',
+      name: 'Upper A',
+      slots: [S('negative-pullup', 4, 3, 6, 120), S('bar-row', 4, 8, 12, 90), S('pushup', 4, 8, 15, 90), S('pike-pushup', 3, 6, 10, 90), S('hanging-knee-raise', 3, 8, 12, 60), S('dead-hang', 3, 20, 40, 60)],
+    },
+    {
+      id: 'lower-a',
+      name: 'Lower A',
+      slots: [S('bulgarian', 4, 8, 12, 120), S('step-up', 3, 10, 12, 75), S('single-leg-rdl', 3, 8, 12, 75), S('glute-bridge', 3, 12, 20, 60), S('calf-raise', 3, 12, 20, 45), S('plank', 3, 30, 60, 60)],
+    },
+    {
+      id: 'upper-b',
+      name: 'Upper B',
+      slots: [S('negative-chinup', 4, 3, 6, 120), S('bench-dip', 4, 8, 15, 90), S('incline-bar-row', 3, 10, 15, 90), S('diamond-pushup', 3, 6, 12, 90), S('scap-pull', 3, 8, 12, 60), S('hollow-hold', 3, 20, 40, 60)],
+    },
+    {
+      id: 'lower-b',
+      name: 'Lower B',
+      slots: [S('split-squat', 4, 8, 12, 90), S('reverse-lunge', 3, 10, 12, 75), S('single-leg-hip-thrust', 3, 10, 15, 75), S('calf-raise', 3, 12, 20, 45), S('side-plank', 3, 20, 40, 45), S('dead-hang', 3, 20, 40, 75)],
+    },
+  ],
+  // Mon upper, Tue lower, Wed rest, Thu upper, Fri lower, weekend rest.
+  week: ['upper-a', 'lower-a', null, 'upper-b', 'lower-b', null, null],
+  deloadUntil: null,
+};
+
+export const HOME_PROGRAM: Program = {
   days: [
     {
       id: 'upper-a',
@@ -35,6 +67,53 @@ export const DEFAULT_PROGRAM: Program = {
   week: ['upper-a', 'lower-a', null, 'upper-b', 'lower-b', null, null],
   deloadUntil: null,
 };
+
+export const DEFAULT_PROGRAM = PARK_PROGRAM;
+
+/**
+ * The plan for training somewhere else, built from that place's template but keeping what you've earned:
+ * a slot whose ladder you've already been climbing (and whose step works there) keeps your exercise and range;
+ * your weekly schedule and any lighter week stay as they are. Backpack weight is dropped at the park.
+ */
+export function programFor(place: Place, cur: Program, g: Pick<Gear, 'hasGrip'>): Program {
+  const tpl = place === 'park' ? PARK_PROGRAM : HOME_PROGRAM;
+  const gear: Gear = { hasGrip: g.hasGrip, place };
+  const mine = cur.days.flatMap((d) => d.slots);
+  const inTpl = new Set(tpl.days.flatMap((d) => d.slots.map((s) => s.exerciseId)));
+  const days = tpl.days.map((d) => {
+    const taken = new Set<string>();
+    const slots: Slot[] = [];
+    for (const t of d.slots) {
+      const te = EX[t.exerciseId];
+      // Your own slot for this exercise, else one further up the same ladder that works here.
+      const same = mine.find((m) => m.exerciseId === t.exerciseId);
+      const ahead = mine
+        .filter((m) => {
+          const e = EX[m.exerciseId];
+          // (Not one the plan already has on another day, so the days stay different.)
+          return e && te && e.ladder === te.ladder && e.unit === te.unit && e.step > te.step && usable(e, gear) && !taken.has(e.id) && !inTpl.has(e.id);
+        })
+        .sort((a, b) => EX[b.exerciseId].step - EX[a.exerciseId].step)[0];
+      const have = ahead ?? same;
+      const s = have ? { ...t, exerciseId: have.exerciseId, low: have.low, high: have.high, loadKg: have.loadKg } : t;
+      if (!usable(EX[s.exerciseId], gear) || taken.has(s.exerciseId)) continue;
+      taken.add(s.exerciseId);
+      slots.push({ ...s, loadKg: canLoad(EX[s.exerciseId], place) ? s.loadKg : 0 });
+    }
+    return { ...d, slots };
+  });
+  const ids = new Set(days.map((d) => d.id));
+  const week = cur.week.length === 7 && cur.week.some((w) => w && ids.has(w)) ? cur.week.map((w) => (w && ids.has(w) ? w : null)) : tpl.week;
+  return { days, week, deloadUntil: cur.deloadUntil };
+}
+
+/** Move the plan to another place (Profile switch, or the one-time move to the park). Undo puts the old plan back. */
+export function switchPlace(d: AppData, place: Place, by: ProgramChange['by'], now: number): AppData {
+  if (d.profile.place === place) return d;
+  const program = programFor(place, d.program, d.profile);
+  const change: ProgramChange = { at: now, by, why: `Moved to ${PLACE_LABEL[place].toLowerCase()}`, lines: diffPrograms(d.program, program), before: d.program };
+  return { ...d, profile: { ...d.profile, place }, program, programLog: [...d.programLog, change].slice(-20), mod: now };
+}
 
 /** Monday = 0 … Sunday = 6. */
 export const weekdayOf = (date: string) => (dateOf(date).getDay() + 6) % 7;
