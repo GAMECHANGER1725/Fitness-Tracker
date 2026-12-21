@@ -8,7 +8,7 @@ import type { ActiveWorkout, AppData, Night, Place, PlanDay, Profile, Program, P
 import { DEFAULT_DATA, normalize } from './backup';
 import { applyDoc, nightTomb, type SyncDoc } from './syncdoc';
 import { applySession, diffPrograms } from './progress';
-import { dayById, slotsFor, switchPlace } from './program';
+import { dayById, fixParkRows, slotsFor, switchPlace } from './program';
 import { mergeImported, nightKey } from './sleep';
 import { keyOf, todayKey } from './dates';
 
@@ -163,12 +163,14 @@ export const useStore = create<Store>()(
     },
     {
       name: 'fitness-v1',
-      version: 3,
-      // 1 = home workouts, 2 = the short-lived gym version (normalize() puts its home plan back), 3 = the park.
+      version: 4,
+      // 1 = home workouts, 2 = the short-lived gym version (normalize() puts its home plan back), 3 = the park,
+      // 4 = rows under a dip bar (this park has no hip-height bar).
       // Older saves move to the park plan once, keeping progress on shared ladders (undo in Train puts the home plan back).
       migrate: (persisted, version) => {
         const d = normalize(persisted);
-        return version < 3 ? switchPlace(d, 'park', 'auto', Date.now()) : d;
+        if (version < 3) return switchPlace(d, 'park', 'auto', Date.now());
+        return version < 4 ? { ...d, program: fixParkRows(d.program), mod: Date.now() } : d;
       },
       partialize: (s) => dataOf(s),
       merge: (persisted, current) => (persisted ? { ...current, ...normalize(persisted) } : current),

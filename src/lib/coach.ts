@@ -138,7 +138,7 @@ export function snapshot(d: AppData, fuel: FuelData | null, now = new Date()): S
       trainsAt: PLACE_LABEL[d.profile.place],
       equipment:
         d.profile.place === 'park'
-          ? `A calisthenics park: pull-up bars (high and low), parallel dip bars, benches and bodyweight${d.profile.hasGrip ? ', plus a forearm trainer' : ''}. No backpack, weights or bands.`
+          ? `A calisthenics park: high pull-up bars, monkey bars, parallel dip bars, plyo boxes, sloped sit-up benches, a step-up station and bodyweight${d.profile.hasGrip ? ', plus a forearm trainer' : ''}. No hip-height bar (rows are done under a dip bar), no backpack, weights or bands.`
           : `Home: bodyweight, a chair, a backpack loaded up to ${d.profile.packMaxKg} kg${d.profile.hasGrip ? ', a forearm trainer' : ''}. No bar, bench or dumbbells.`,
     },
     schedule: { wakeTarget: s.wakeTarget, bedtime: s.bedtime, sleepGoalHours: s.sleepGoalH, workoutTime: s.workoutTime },

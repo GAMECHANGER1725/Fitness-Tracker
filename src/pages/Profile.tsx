@@ -84,7 +84,7 @@ function Me() {
           </button>
         ))}
       </div>
-      <p className="small mut">{p.place === 'park' ? 'Pull-up bars, dip bars and benches. The plan keeps your progress on moves you can do in both places.' : 'Bodyweight, a chair and a loaded backpack.'}</p>
+      <p className="small mut">{p.place === 'park' ? 'Pull-up bars, monkey bars, dip bars, plyo boxes, sit-up benches and a step-up station. The plan keeps your progress on moves you can do in both places.' : 'Bodyweight, a chair and a loaded backpack.'}</p>
       {p.place === 'home' && (
         <label className="field">
           <span>Heaviest you can pack the backpack (kg)</span>
