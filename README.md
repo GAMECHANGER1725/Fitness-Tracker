@@ -1,5 +1,7 @@
 # Fitness Tracker
 
+> **The code has moved.** Fitness Tracker now lives in [`GAMECHANGER1725/fuel-log`, in `fitness/`](https://github.com/GAMECHANGER1725/fuel-log/tree/main/fitness). Make every change there. This repo only publishes the app at its usual address (`.github/workflows/deploy.yml`); the app code still in it is an old copy that is no longer built.
+
 A personal, mobile-first PWA for **calisthenics** (at the park, or at home), **waking up at 6 am** and **sleep**, with an **AI coach**. It's the sister app of [Fuel Log](https://gamechanger1725.github.io/fuel-log/): it reads your food from Fuel Log, uses the same AI key and passcode, and syncs through a private GitHub Gist. No account, no server, and the data stays on your devices.
 
 **Live app:** https://gamechanger1725.github.io/Fitness-Tracker/ (after the one-time setup below)

@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+> **The code has moved.** Fitness Tracker now lives in [`GAMECHANGER1725/fuel-log`, in `fitness/`](https://github.com/GAMECHANGER1725/fuel-log/tree/main/fitness). Make every change there. This repo only publishes the app at its usual address (`.github/workflows/deploy.yml`); the app code still in it is an old copy that is no longer built.
+
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## What this is
