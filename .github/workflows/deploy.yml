@@ -1,10 +1,14 @@
-# Tests, builds and publishes Fitness Tracker to GitHub Pages on every push to main.
+# Publishes Fitness Tracker to GitHub Pages at /Fitness-Tracker/.
+# The code lives in GAMECHANGER1725/fuel-log, in fitness/. This repo only builds and publishes it:
+# once a day, by hand (Actions → Run workflow), or when fuel-log starts it after a push to its main.
 # One-time setup: repo Settings → Pages → Source = "GitHub Actions".
 name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
+  schedule:
+    - cron: '17 18 * * *' # 4:17 am in Sydney (5:17 in summer), before the 6:00 wake-up
   workflow_dispatch:
 
 permissions:
@@ -21,19 +25,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          repository: GAMECHANGER1725/fuel-log
+          ref: main
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test
-      - run: npm run build
+      - run: npm test -w fitness
+      - run: npm run build -w fitness
         env:
-          BASE_PATH: /${{ github.event.repository.name }}/
+          BASE_PATH: /Fitness-Tracker/
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: dist
+          path: fitness/dist
 
   deploy:
     needs: build
